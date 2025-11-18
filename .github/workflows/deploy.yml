@@ -1,0 +1,91 @@
+name: Build and deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      use_root_site:
+        description: 'Build as root site (true or false)'
+        required: false
+        default: 'false'
+
+jobs:
+  secret-scan:
+    name: Detect accidental secrets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run detect-secrets action
+        uses: perryzjc/detect-secrets-action@v1.1.1
+        with:
+          baseline: .secrets.baseline
+          args: ''
+
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    needs: secret-scan
+    env:
+      # Set default for USE_ROOT_SITE; can be overridden by workflow_dispatch input 'use_root_site' when running manually.
+      USE_ROOT_SITE: ${{ github.event.inputs.use_root_site }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (repo base or root)
+        env:
+          USE_ROOT_SITE: ${{ env.USE_ROOT_SITE }}
+        run: |
+          REPO_NAME=$(echo "${GITHUB_REPOSITORY}" | cut -d'/' -f2)
+          if [ "${USE_ROOT_SITE}" = "true" ]; then
+            echo "Building (root site - base is /)"
+            npm run build
+          else
+            echo "Building with base /${REPO_NAME}/"
+            npm run build -- --base /${REPO_NAME}/
+          fi
+
+      - name: Create CNAME if GH_PAGES_CUSTOM_DOMAIN set
+        if: ${{ secrets.GH_PAGES_CUSTOM_DOMAIN }}
+        run: |
+          echo "${{ secrets.GH_PAGES_CUSTOM_DOMAIN }}" > dist/CNAME
+          echo "Wrote dist/CNAME with ${{ secrets.GH_PAGES_CUSTOM_DOMAIN }}"
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+
+      - name: Configure GitHub Pages source
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            // Set the GitHub Pages source to the branch created by the deploy step.
+            // This ensures GitHub Pages is enabled and points to the `gh-pages` branch.
+            await github.request('PUT /repos/{owner}/{repo}/pages', {
+              owner,
+              repo,
+              source: { branch: 'gh-pages', path: '/' }
+            });
+            core.info('GitHub Pages configured to use gh-pages branch');

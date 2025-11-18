@@ -1,0 +1,17 @@
+/* index.css — minimal styles to avoid 404 and provide a baseline */
+
+/* Reset margin and apply system font */
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  background: #F8F9FA; /* matches your color config */
+  color: #1B263B; /* secondary color */
+}
+
+/* Basic accessible defaults */
+a { color: #0D1B2A; }
+img { max-width: 100%; height: auto; display: block; }
+
+/* Utility to limit text width */
+.container { max-width: 1100px; margin: 0 auto; padding: 0 1rem; }
